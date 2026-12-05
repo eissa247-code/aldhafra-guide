@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدارة المهام | دليل الظفرة</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d2a2f;--mut:#6b777b;--line:#e4e0d6;--pri:#0f6b5c;
+--new:#2563eb;--prog:#d97706;--wait:#7c3aed;--done:#16a34a;--cancel:#9ca3af}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Segoe UI",Tahoma,sans-serif;line-height:1.6}
+header{background:var(--pri);color:#fff;padding:18px 16px}
+header h1{margin:0;font-size:1.3rem}
+header p{margin:2px 0 0;opacity:.85;font-size:.9rem}
+main{max-width:980px;margin:0 auto;padding:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;cursor:pointer}
+.stat b{display:block;font-size:1.6rem}
+.stat span{color:var(--mut);font-size:.85rem}
+.stat.on{outline:2px solid var(--pri)}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+input,textarea{flex:1;min-width:140px}
+textarea{min-height:44px;resize:vertical}
+.btn{padding:8px 16px;border:0;border-radius:8px;background:var(--pri);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.item{background:var(--card);border:1px solid var(--line);border-inline-start:5px solid var(--cancel);border-radius:12px;padding:12px;margin-bottom:10px}
+.item.new{border-inline-start-color:var(--new)}.item.prog{border-inline-start-color:var(--prog)}
+.item.wait{border-inline-start-color:var(--wait)}.item.done{border-inline-start-color:var(--done)}
+.item h3{margin:0 0 2px;font-size:1.02rem}
+.item.done h3{text-decoration:line-through;color:var(--mut)}
+.item p{margin:2px 0;color:var(--mut);font-size:.9rem}
+.item a{color:var(--pri);word-break:break-all}
+.meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:.8rem;color:var(--mut)}
+.item select{padding:4px 8px;font-size:.85rem}
+.x{margin-inline-start:auto;background:none;border:0;color:#b91c1c;cursor:pointer;font:inherit}
+.empty{text-align:center;color:var(--mut);padding:30px}
+footer{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:20px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>📋 إدارة المهام</h1>
+  <p>كل اللي طلبته: شو خلص، شو شغال، وشو عالق — مع المواقع المطلوب إضافتها كوكيل خدمات</p>
+</header>
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="tabs">
+    <button data-tab="task" class="on">المهام</button>
+    <button data-tab="site">المواقع (وكيل خدمات)</button>
+  </div>
+
+  <form id="form">
+    <div class="row">
+      <input id="f-title" placeholder="العنوان" required>
+      <input id="f-url" placeholder="رابط الموقع (للمواقع فقط)" dir="ltr" style="display:none">
+    </div>
+    <div class="row">
+      <textarea id="f-note" placeholder="ملاحظات / تفاصيل"></textarea>
+      <select id="f-status"></select>
+      <button class="btn">إضافة</button>
+    </div>
+  </form>
+
+  <div id="list"></div>
+
+  <footer>
+    <button class="btn ghost" id="export">تصدير نسخة (JSON)</button>
+    <button class="btn ghost" id="import">استيراد</button>
+    <button class="btn ghost" id="reset">إرجاع للبيانات الأصلية</button>
+    <input type="file" id="file" accept="application/json" hidden>
+  </footer>
+</main>
+
+<script>
+/* ===== البيانات الأساسية — يحدّثها Claude بعد كل طلب =====
+   status: new=جديد، prog=قيد التنفيذ، wait=عالق/بانتظارك، done=خلص، cancel=ملغي
+   type: task=مهمة، site=موقع وكيل خدمات */
+const SEED = [
+  {id:1,type:"task",title:"تصميم نظام إدارة مهام",note:"صفحة تعرض الطلبات والحالة والمواقع المطلوب إضافتها كوكيل خدمات (هذي الصفحة).",status:"done",date:"2026-12-05"},
+  {id:2,type:"site",title:"أضف المواقع هنا",url:"",note:"أرسل لي رابط أي موقع تبي أنزله كوكيل خدمات في الدليل، وأضيفه هنا وأتابع حالته.",status:"new",date:"2026-12-05"}
+];
+
+const STATUS={new:"جديد",prog:"قيد التنفيذ",wait:"عالق / بانتظارك",done:"خلص",cancel:"ملغي"};
+const KEY="aldhafra-tasks-v1";
+let data=JSON.parse(localStorage.getItem(KEY)||"null")||structuredClone(SEED);
+let tab="task",filter="all";
+const $=s=>document.querySelector(s);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const opts=sel=>Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===sel?" selected":""}>${v}</option>`).join("");
+$("#f-status").innerHTML=opts("new");
+
+function render(){
+  const all=data.filter(d=>d.type===tab);
+  const cnt=k=>all.filter(d=>d.status===k).length;
+  $("#stats").innerHTML=[["all","الكل",all.length],["new","جديد",cnt("new")],["prog","قيد التنفيذ",cnt("prog")],["wait","عالق",cnt("wait")],["done","خلص",cnt("done")]]
+    .map(([k,l,n])=>`<div class="stat ${filter===k?"on":""}" data-f="${k}"><b>${n}</b><span>${l}</span></div>`).join("");
+  const rows=all.filter(d=>filter==="all"||d.status===filter).sort((a,b)=>b.id-a.id);
+  $("#list").innerHTML=rows.length?rows.map(d=>`
+    <div class="item ${d.status}" data-id="${d.id}">
+      <h3>${esc(d.title)}</h3>
+      ${d.url?`<p><a href="${esc(d.url)}" target="_blank" rel="noopener" dir="ltr">${esc(d.url)}</a></p>`:""}
+      ${d.note?`<p>${esc(d.note)}</p>`:""}
+      <div class="meta"><select data-act="status">${opts(d.status)}</select><span>${esc(d.date||"")}</span>
+      <button class="x" data-act="del">حذف</button></div>
+    </div>`).join(""):`<div class="empty">ما فيه عناصر هنا</div>`;
+  $("#f-url").style.display=tab==="site"?"":"none";
+  $("#f-title").placeholder=tab==="site"?"اسم الموقع / الجهة":"شو الطلب؟";
+}
+
+$(".tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.tab;filter="all";
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));render()};
+$("#stats").onclick=e=>{const s=e.target.closest(".stat");if(s){filter=s.dataset.f;render()}};
+$("#form").onsubmit=e=>{e.preventDefault();
+  data.push({id:Date.now(),type:tab,title:$("#f-title").value.trim(),url:$("#f-url").value.trim(),note:$("#f-note").value.trim(),
+    status:$("#f-status").value,date:new Date().toISOString().slice(0,10)});
+  e.target.reset();save();render()};
+$("#list").onchange=e=>{if(e.target.dataset.act!=="status")return;
+  const d=data.find(x=>x.id==e.target.closest(".item").dataset.id);d.status=e.target.value;save();render()};
+$("#list").onclick=e=>{if(e.target.dataset.act!=="del")return;
+  if(!confirm("تحذف هذا العنصر؟"))return;
+  data=data.filter(x=>x.id!=e.target.closest(".item").dataset.id);save();render()};
+$("#export").onclick=()=>{const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));a.download="tasks.json";a.click()};
+$("#import").onclick=()=>$("#file").click();
+$("#file").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(j))throw 0;data=j;save();render()}catch{alert("ملف غير صالح")}};
+$("#reset").onclick=()=>{if(confirm("ترجع للبيانات الأصلية؟ التعديلات في المتصفح بتنمسح.")){localStorage.removeItem(KEY);data=structuredClone(SEED);render()}};
+render();
+</script>
+</body>
+</html>
